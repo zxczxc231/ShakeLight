@@ -1,0 +1,756 @@
+package com.example.shakelight
+
+import android.content.Intent
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val Green = Color(0xFF3DDC84)
+private val Blue = Color(0xFF64B5F6)
+
+// ===================================================================== root
+
+@Composable
+fun AppRoot() {
+    val cfg by Store.config.collectAsState()
+    AppTheme {
+        var page by remember { mutableStateOf(0) }
+        BackHandler(enabled = page == 1) { page = 0 }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            if (page == 0) MainScreen(onSettings = { page = 1 }) else SettingsScreen(onBack = { page = 0 })
+            ScreenLight()
+        }
+    }
+}
+
+/** Full-screen white light for the "Screen" mode. */
+@Composable
+private fun ScreenLight() {
+    val cfg by Store.config.collectAsState()
+    val lit by Torch.lit.collectAsState()
+    val on = lit && cfg.mode == Mode.SCREEN
+    val activity = LocalContext.current as ComponentActivity
+    DisposableEffect(on, cfg.brightnessPct) {
+        val w = activity.window
+        if (on) {
+            val lp = w.attributes
+            lp.screenBrightness = (cfg.brightnessPct / 100f).coerceIn(0.05f, 1f)
+            w.attributes = lp
+            w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            val lp = w.attributes
+            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            w.attributes = lp
+            w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    if (on) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                    Torch.turnOff()
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Text("Tap to turn off", color = Color.Gray, modifier = Modifier.padding(40.dp))
+        }
+    }
+}
+
+private fun statusText(s: Engine.Status) = when (s) {
+    Engine.Status.OFF -> "Shake is off"
+    Engine.Status.APP_ONLY -> "Listening while app is open"
+    Engine.Status.ALWAYS -> "Always listening"
+    Engine.Status.POCKET -> "In pocket, paused"
+    Engine.Status.PAUSED_NIGHT -> "Paused until evening"
+    Engine.Status.PAUSED_BATTERY -> "Paused, low battery"
+}
+
+private fun statusColor(s: Engine.Status) = when (s) {
+    Engine.Status.ALWAYS, Engine.Status.APP_ONLY -> Green
+    Engine.Status.POCKET -> Blue
+    Engine.Status.OFF -> Color.Gray
+    else -> Red
+}
+
+// ==================================================================== main
+
+@Composable
+fun MainScreen(onSettings: () -> Unit) {
+    val cfg by Store.config.collectAsState()
+    val lit by Torch.lit.collectAsState()
+    val status by Engine.status.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    val canLight = Torch.available || cfg.mode == Mode.SCREEN
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.FlashlightOn, null, tint = cs.primary, modifier = Modifier.size(30.dp)) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("ShakeLight", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(statusColor(status)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(statusText(status), color = cs.onSurfaceVariant, fontSize = 14.sp)
+                }
+            }
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier.size(52.dp).border(1.dp, cs.outline, CircleShape),
+            ) { Icon(Icons.Filled.Tune, "Settings") }
+        }
+
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.align(Alignment.CenterHorizontally)) {
+            PowerButton(lit, canLight) { Torch.toggle() }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            if (lit) "Light on" else "Light off",
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        val hint = when {
+            !canLight -> "No flashlight found on this device"
+            cfg.shakeEnabled -> {
+                val n = if (cfg.shakes == 2) "two" else "three"
+                val g = if (cfg.gesture == Gesture.SHAKE) "shakes" else "chops"
+                "Tap, or give it $n quick $g"
+            }
+            else -> "Tap to switch the light"
+        }
+        Text(
+            hint,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            color = cs.onSurfaceVariant,
+            fontSize = 16.sp,
+        )
+        Spacer(Modifier.weight(1f))
+
+        ModeTabs(cfg.mode)
+        Spacer(Modifier.height(12.dp))
+        BrightnessCard(cfg.brightnessPct)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickTile(Icons.Filled.Vibration, "Shake", if (cfg.shakeEnabled) "On" else "Off", cfg.shakeEnabled) {
+                Store.update { it.copy(shakeEnabled = !it.shakeEnabled) }
+            }
+            QuickTile(Icons.Filled.Shield, "Protection", if (cfg.protection) "On" else "Off", cfg.protection) {
+                Store.update { it.copy(protection = !it.protection) }
+            }
+            QuickTile(
+                Icons.Filled.Timer, "Auto-off",
+                if (cfg.autoOffMin == 0) "Off" else "${cfg.autoOffMin} min", cfg.autoOffMin != 0,
+            ) {
+                val opts = listOf(0, 1, 5, 10, 30)
+                val next = opts[(opts.indexOf(cfg.autoOffMin) + 1) % opts.size]
+                Store.update { it.copy(autoOffMin = next) }
+            }
+            QuickTile(Icons.Filled.NightsStay, "Background", if (cfg.background) "On" else "Off", cfg.background) {
+                Store.update { it.copy(background = !it.background) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun PowerButton(lit: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0.10f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+        label = "pulseAlpha",
+    )
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(290.dp)) {
+        Box(
+            Modifier.size(290.dp).clip(CircleShape)
+                .background(if (lit) Pink.copy(alpha = pulse * 0.5f) else Color.Transparent)
+                .border(1.dp, cs.outline.copy(alpha = 0.5f), CircleShape)
+        )
+        Box(
+            Modifier.size(250.dp).clip(CircleShape)
+                .background(if (lit) Pink.copy(alpha = pulse) else Color.Transparent)
+                .border(1.dp, cs.outline.copy(alpha = 0.7f), CircleShape)
+        )
+        Box(
+            Modifier
+                .size(210.dp)
+                .clip(CircleShape)
+                .background(
+                    if (lit) Brush.radialGradient(listOf(Color(0xFFFF9DBE), Pink, Red))
+                    else Brush.radialGradient(listOf(cs.surfaceVariant, cs.surface))
+                )
+                .border(1.dp, if (lit) Pink else cs.outline, CircleShape)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (lit) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
+                contentDescription = "Toggle light",
+                tint = if (lit) Color(0xFF2B0010) else cs.onSurfaceVariant,
+                modifier = Modifier.size(88.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeTabs(mode: Mode) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(cs.surface).border(1.dp, cs.outline, shape).padding(6.dp)
+    ) {
+        Mode.entries.forEach { m ->
+            val sel = m == mode
+            val tint = if (sel) cs.primary else cs.onSurfaceVariant
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (sel) cs.primary.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable { Torch.setMode(m) }
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                when (m) {
+                    Mode.TORCH -> Icon(Icons.Filled.FlashlightOn, null, tint = tint, modifier = Modifier.size(24.dp))
+                    Mode.STROBE -> Icon(Icons.Filled.Bolt, null, tint = tint, modifier = Modifier.size(24.dp))
+                    Mode.SOS -> Text("SOS", color = tint, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.height(24.dp))
+                    Mode.SCREEN -> Icon(Icons.Filled.LightMode, null, tint = tint, modifier = Modifier.size(24.dp))
+                }
+                Text(
+                    when (m) {
+                        Mode.TORCH -> "Torch"
+                        Mode.STROBE -> "Strobe"
+                        Mode.SOS -> "SOS"
+                        Mode.SCREEN -> "Screen"
+                    },
+                    color = tint, fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrightnessCard(pct: Int) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(cs.surface).border(1.dp, cs.outline, shape)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.BrightnessMedium, null, tint = cs.onSurfaceVariant)
+        Slider(
+            value = pct.toFloat(),
+            onValueChange = { Torch.setBrightness(it.roundToInt()) },
+            valueRange = 1f..100f,
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            colors = SliderDefaults.colors(activeTrackColor = cs.primary, thumbColor = Color.White),
+        )
+        Text("$pct%", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp))
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.QuickTile(
+    icon: ImageVector, label: String, value: String, active: Boolean, onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier
+            .weight(1f)
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, if (active) cs.primary.copy(alpha = 0.6f) else cs.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (active) cs.primary.copy(alpha = 0.16f) else cs.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = if (active) cs.primary else cs.onSurfaceVariant) }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = cs.onSurfaceVariant, fontSize = 12.sp)
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+}
+
+// ================================================================ settings
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val cfg by Store.config.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    var showForce by remember { mutableStateOf(false) }
+    var showListen by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconButton(onClick = {
+                try {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                }
+            }) { Icon(Icons.Filled.BatteryChargingFull, "Battery optimization") }
+            IconButton(onClick = { showHelp = true }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help") }
+        }
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("SHAKE", Modifier.weight(1f))
+                TextButton(onClick = { showForce = true }) {
+                    Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Test", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Panel {
+                ToggleRow(Icons.Filled.Vibration, "Shake to toggle", null, cfg.shakeEnabled) {
+                    Store.update { c -> c.copy(shakeEnabled = it) }
+                }
+                Divider()
+                SegRow(Icons.Filled.SwapHoriz, "Gesture", listOf("Shake", "Chop"), cfg.gesture.ordinal) {
+                    Store.update { c -> c.copy(gesture = Gesture.entries[it]) }
+                }
+                Divider()
+                NavRow(Icons.Filled.Speed, "Force", String.format(Locale.US, "%.1f g", cfg.forceG)) {
+                    showForce = true
+                }
+                Divider()
+                SegRow(
+                    Icons.Filled.Repeat,
+                    if (cfg.gesture == Gesture.SHAKE) "Shakes" else "Chops",
+                    listOf("Twice", "3 times"),
+                    if (cfg.shakes == 2) 0 else 1,
+                ) { Store.update { c -> c.copy(shakes = if (it == 0) 2 else 3) } }
+                Divider()
+                ToggleRow(
+                    Icons.Filled.Shield, "Accident protection",
+                    "Ignores walking steps and drops", cfg.protection,
+                ) { Store.update { c -> c.copy(protection = it) } }
+                Divider()
+                ToggleRow(
+                    Icons.Filled.PhoneAndroid, "Pocket guard",
+                    "Ignores shakes and switches the light off when the phone is in a pocket",
+                    cfg.pocketGuard,
+                ) { Store.update { c -> c.copy(pocketGuard = it) } }
+            }
+
+            SectionLabel("LIGHT")
+            Panel {
+                val autoOpts = listOf(0, 1, 5, 10, 30)
+                SegRow(
+                    Icons.Filled.Timer, "Auto-off",
+                    listOf("Off", "1m", "5m", "10m", "30m"),
+                    autoOpts.indexOf(cfg.autoOffMin).coerceAtLeast(0),
+                ) { Store.update { c -> c.copy(autoOffMin = autoOpts[it]) } }
+                Divider()
+                SegRow(
+                    Icons.Filled.Vibration, "Vibration",
+                    listOf("Off", "Light", "Strong"), cfg.vibration.ordinal,
+                ) { Store.update { c -> c.copy(vibration = Vib.entries[it]) } }
+            }
+
+            SectionLabel("BACKGROUND")
+            Panel {
+                ToggleRow(
+                    Icons.Filled.NightsStay, "Work in background",
+                    "Shake works when closed or locked", cfg.background,
+                ) { Store.update { c -> c.copy(background = it) } }
+                Divider()
+                val listenValue = buildString {
+                    append(if (cfg.onlyAtNight) "Only at night" else "Always")
+                    if (cfg.pauseBelowPct > 0) append(", pause below ${cfg.pauseBelowPct}%")
+                }
+                NavRow(Icons.Filled.BatteryAlert, "When to listen", listenValue) { showListen = true }
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    if (showForce) ForceSheet { showForce = false }
+    if (showListen) ListenSheet { showListen = false }
+    if (showHelp) HelpDialog { showHelp = false }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.5.sp,
+    )
+}
+
+@Composable
+private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(cs.surface).border(1.dp, cs.outline, shape)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun Divider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), modifier = Modifier.padding(start = 54.dp))
+}
+
+@Composable
+private fun RowIcon(icon: ImageVector) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun ToggleRow(
+    icon: ImageVector, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        RowIcon(icon)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = cs.primary, checkedThumbColor = cs.onPrimary),
+        )
+    }
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(icon)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text(value, color = cs.primary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Icon(Icons.Filled.ChevronRight, null, tint = cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SegRow(
+    icon: ImageVector, title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RowIcon(icon)
+        Spacer(Modifier.width(14.dp))
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(92.dp))
+        Segmented(options, selected, onSelect, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Row(modifier.clip(shape).background(cs.surfaceVariant).padding(4.dp)) {
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) cs.background else Color.Transparent)
+                    .border(
+                        if (sel) BorderStroke(1.dp, cs.outline) else BorderStroke(0.dp, Color.Transparent),
+                        RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (sel) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+// ================================================================= sheets
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForceSheet(onDismiss: () -> Unit) {
+    val cfg by Store.config.collectAsState()
+    val live by Engine.liveG.collectAsState()
+    val hits by Engine.testHits.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    DisposableEffect(Unit) {
+        Engine.setTestMode(true)
+        onDispose { Engine.setTestMode(false) }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            val unit = if (cfg.gesture == Gesture.SHAKE) "shake" else "chop"
+            Text(if (cfg.gesture == Gesture.SHAKE) "Shake force" else "Chop force", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Try it now. The bar shows how hard you are moving the phone; the light does not switch while this is open.",
+                color = cs.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(18.dp))
+            LiveMeter(live, cfg.forceG, 8f)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                if (hits > 0) "Detected $hits time${if (hits == 1) "" else "s"}" else
+                    "Give it ${if (cfg.shakes == 2) "two" else "three"} quick ${unit}s. A short pause between them is fine.",
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Each $unit is a quick back-and-forth that passes the line. Higher force means you have to shake harder.",
+                color = cs.onSurfaceVariant, fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            val presets = listOf("Gentle" to 2.5f, "Normal" to 4.0f, "Firm" to 6.0f)
+            val presetIdx = presets.indexOfFirst { abs(it.second - cfg.forceG) < 0.05f }
+            Row(Modifier.fillMaxWidth()) {
+                Text("Force", color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (presetIdx < 0) Text("Custom", color = cs.primary, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Segmented(presets.map { it.first }, presetIdx, { Store.update { c -> c.copy(forceG = presets[it].second) } })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = cfg.forceG,
+                    onValueChange = { v -> Store.update { c -> c.copy(forceG = (v * 10).roundToInt() / 10f) } },
+                    valueRange = 1.5f..8f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(activeTrackColor = cs.primary, thumbColor = Color.White),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(String.format(Locale.US, "%.1f g", cfg.forceG), fontWeight = FontWeight.SemiBold)
+            }
+            Text("Drag for an exact force", color = cs.onSurfaceVariant, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun LiveMeter(live: Float, threshold: Float, max: Float) {
+    val cs = MaterialTheme.colorScheme
+    val frac = (live / max).coerceIn(0f, 1f)
+    val tf = (threshold / max).coerceIn(0f, 1f)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceVariant)
+    ) {
+        Box(
+            Modifier.fillMaxHeight().fillMaxWidth(frac)
+                .background(if (live >= threshold) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f))
+        )
+        Box(Modifier.offset(x = maxWidth * tf).width(3.dp).fillMaxHeight().background(cs.onSurface))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListenSheet(onDismiss: () -> Unit) {
+    val cfg by Store.config.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Text("When to listen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Save battery by listening only when you need the light.", color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(16.dp))
+            Panel {
+                ToggleRow(
+                    Icons.Filled.NightsStay, "Only at night", "Background listening from 18:00 to 07:00",
+                    cfg.onlyAtNight,
+                ) { Store.update { c -> c.copy(onlyAtNight = it) } }
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RowIcon(Icons.Filled.BatteryAlert)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Pause on low battery", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Stops background shake below this level until you charge", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    }
+                }
+                val opts = listOf(0, 10, 15, 20, 30)
+                Spacer(Modifier.height(10.dp))
+                Segmented(
+                    listOf("Off", "10%", "15%", "20%", "30%"),
+                    opts.indexOf(cfg.pauseBelowPct).coerceAtLeast(0),
+                    { Store.update { c -> c.copy(pauseBelowPct = opts[it]) } },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("While the app is open, shake always works.", color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun HelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+        title = { Text("How it works") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Shake (or chop) the phone to switch the light. Open Settings > Test to see your live force and tune it.")
+                Text("Brightness follows the system flashlight level in both directions, so changing it in the quick panel moves the slider here.")
+                Text("Pocket guard: when the proximity sensor is covered (and it is dark, or the light is on) the app ignores shakes and turns the light off. This is the app's own sensor check, not Samsung's setting.")
+                Text("Accident protection ignores steps (needs the Physical activity permission) and drops.")
+                Text("Samsung tip: add ShakeLight to Settings > Battery > Background usage limits > Never auto sleeping apps so background listening is not killed.")
+            }
+        },
+    )
+}
