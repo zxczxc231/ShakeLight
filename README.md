@@ -33,3 +33,7 @@ Shake-to-toggle flashlight with torch brightness (synced with the system flashli
 Builds are signed with the fixed key in `app/debug.keystore`, so a new APK installs over the old one and keeps your settings. The first build with this key needs the older install removed once (Android sees a different signature).
 
 If the app crashes, it shows the error with a Copy button the next time you open it. Help (?) in Settings has Copy debug log.
+
+## Detection methods
+
+Settings > Detection (testing) has five switches. The light switches when any enabled method fires. Settings > Test runs all five at once and counts what each one catches, which is the quickest way to compare them. The debug log names the methods that fired for each real gesture.

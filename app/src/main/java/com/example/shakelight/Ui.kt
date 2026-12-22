@@ -471,6 +471,24 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ) { Store.update { c -> c.copy(pocketGuard = it) } }
             }
 
+            SectionLabel("DETECTION (TESTING)")
+            Panel {
+                Algo.entries.forEachIndexed { i, a ->
+                    if (i > 0) Divider()
+                    ToggleRow(Icons.Filled.Sensors, a.title, a.blurb, (cfg.algos and a.bit) != 0) { on ->
+                        Store.update { c ->
+                            val m = if (on) c.algos or a.bit else c.algos and a.bit.inv()
+                            if (m == 0) c else c.copy(algos = m)
+                        }
+                    }
+                }
+            }
+            Text(
+                "The light switches when any enabled method fires. Test shows all five side by side.",
+                color = cs.onSurfaceVariant, fontSize = 13.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+
             SectionLabel("LIGHT")
             Panel {
                 val autoOpts = listOf(0, 1, 5, 10, 30)
@@ -635,6 +653,8 @@ private fun ForceSheet(onDismiss: () -> Unit) {
     val cfg by Store.config.collectAsState()
     val live by Engine.liveG.collectAsState()
     val hits by Engine.testHits.collectAsState()
+    val algoHits by Engine.algoHits.collectAsState()
+    val algoFlash by Engine.algoFlash.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     DisposableEffect(Unit) {
@@ -646,16 +666,22 @@ private fun ForceSheet(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()
+        ) {
             val unit = if (cfg.gesture == Gesture.SHAKE) "shake" else "chop"
             Text(if (cfg.gesture == Gesture.SHAKE) "Shake force" else "Chop force", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Try it now. The bar shows how hard you are moving the phone; the light does not switch while this is open.",
+                "Try it now. The bar shows how hard you are moving the phone. All five methods run side by side below; the light does not switch while this is open.",
                 color = cs.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
             LiveMeter(live, cfg.forceG, 8f)
+            Spacer(Modifier.height(12.dp))
+            Algo.entries.forEachIndexed { i, a ->
+                AlgoRow(a.title, algoHits.getOrElse(i) { 0 }, (algoFlash and a.bit) != 0, (cfg.algos and a.bit) != 0)
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 if (hits > 0) "Detected $hits time${if (hits == 1) "" else "s"}" else
@@ -691,6 +717,19 @@ private fun ForceSheet(onDismiss: () -> Unit) {
             }
             Text("Drag for an exact force", color = cs.onSurfaceVariant, fontSize = 13.sp)
         }
+    }
+}
+
+@Composable
+private fun AlgoRow(name: String, hits: Int, flashing: Boolean, enabled: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(if (flashing) cs.primary else cs.outline))
+        Spacer(Modifier.width(12.dp))
+        Text(name, modifier = Modifier.weight(1f), fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal)
+        if (enabled) Text("on", color = cs.primary, fontSize = 12.sp)
+        Spacer(Modifier.width(12.dp))
+        Text("$hits", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.width(36.dp))
     }
 }
 

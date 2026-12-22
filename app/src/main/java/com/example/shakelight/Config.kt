@@ -19,6 +19,8 @@ data class Config(
     val forceG: Float = 4.0f,
     /** Back-and-forth shakes needed (2 or 3) */
     val shakes: Int = 2,
+    /** Bitmask of enabled detection methods (see Algo.bit). Default: Flick only. */
+    val algos: Int = 1,
     val protection: Boolean = true,
     val pocketGuard: Boolean = true,
     val autoOffMin: Int = 10,
@@ -45,6 +47,7 @@ object Store {
             gesture = enumOf(prefs.getString("gesture", null), d.gesture),
             forceG = prefs.getFloat("forceG", d.forceG),
             shakes = prefs.getInt("shakes", d.shakes),
+            algos = prefs.getInt("algos", d.algos),
             protection = prefs.getBoolean("protection", d.protection),
             pocketGuard = prefs.getBoolean("pocketGuard", d.pocketGuard),
             autoOffMin = prefs.getInt("autoOffMin", d.autoOffMin),
@@ -69,6 +72,7 @@ object Store {
             .putString("gesture", c.gesture.name)
             .putFloat("forceG", c.forceG)
             .putInt("shakes", c.shakes)
+            .putInt("algos", c.algos)
             .putBoolean("protection", c.protection)
             .putBoolean("pocketGuard", c.pocketGuard)
             .putInt("autoOffMin", c.autoOffMin)

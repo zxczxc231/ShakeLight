@@ -55,8 +55,7 @@ object Engine : SensorEventListener {
     private var pocketOn = false
     private var batteryPaused = false
 
-    private val chain = PeakChain() // shake: alternating strokes
-    private val flicks = FlickChain() // chop: fast one-way flicks
+    private val detectors = Array(Algo.entries.size) { Algo.entries[it].create() }
     private var cooldownUntil = 0L
     private var confirmPending = false
 
@@ -78,6 +77,10 @@ object Engine : SensorEventListener {
     /** Live force for the test meter, in g (peak-hold, decays). */
     val liveG = MutableStateFlow(0f)
     val testHits = MutableStateFlow(0)
+
+    /** Test sheet: how many times each method fired, and which fired in the last moment. */
+    val algoHits = MutableStateFlow(List(Algo.entries.size) { 0 })
+    val algoFlash = MutableStateFlow(0)
     val status = MutableStateFlow(Status.OFF)
 
     fun init(ctx: Context) {
@@ -97,7 +100,10 @@ object Engine : SensorEventListener {
         if (v) {
             testHits.value = 0
             liveG.value = 0f
+            algoHits.value = List(Algo.entries.size) { 0 }
+            algoFlash.value = 0
         }
+        resetChains()
         refresh()
     }
 
@@ -159,8 +165,33 @@ object Engine : SensorEventListener {
     }
 
     private fun resetChains() {
-        chain.reset()
-        flicks.reset()
+        for (d in detectors) d.reset()
+    }
+
+    /** Feeds one sample to every enabled method (all five while the Test sheet is open). */
+    private fun feedDetectors(x: Float, y: Float, z: Float, thr: Float, c: Config, now: Long) {
+        var mask = 0
+        for (a in Algo.entries) {
+            if (!testMode && (c.algos and a.bit) == 0) continue
+            if (detectors[a.ordinal].feed(x, y, z, thr, c.shakes, now)) mask = mask or a.bit
+        }
+        if (mask != 0) onFired(mask, now)
+    }
+
+    private fun onFired(mask: Int, now: Long) {
+        val c = Store.config.value
+        if (testMode) {
+            algoHits.value = algoHits.value.mapIndexed { i, n -> if ((mask and (1 shl i)) != 0) n + 1 else n }
+            algoFlash.value = algoFlash.value or mask
+            main.postDelayed({ algoFlash.value = algoFlash.value and mask.inv() }, 350L)
+            if (now >= cooldownUntil) {
+                cooldownUntil = now + 700L
+                testHits.value = testHits.value + 1
+                Vibe.buzz(app, c.vibration)
+            }
+            return
+        }
+        trigger(now, mask)
     }
 
     private fun setMotion(want: Boolean, c: Config) {
@@ -257,18 +288,19 @@ object Engine : SensorEventListener {
 
         val c = Store.config.value
         if (c.gesture != Gesture.SHAKE) return
-        val hit = chain.feed((x - gx) / G, (y - gy) / G, (z - gz) / G, c.forceG, c.shakes * 2, now)
-        publishLive(chain.live)
-        if (hit) trigger(now)
+        val lx = (x - gx) / G
+        val ly = (y - gy) / G
+        val lz = (z - gz) / G
+        publishLive(sqrt(lx * lx + ly * ly + lz * lz))
+        feedDetectors(lx, ly, lz, c.forceG, c, now)
     }
 
     private fun onGyro(x: Float, y: Float, z: Float, now: Long) {
         val c = Store.config.value
         if (c.gesture != Gesture.CHOP) return
-        // chop = fast flick on any axis; the force slider scales the rad/s threshold
-        val hit = flicks.feed(x, y, z, c.forceG * 1.6f, c.shakes, now)
-        publishLive(flicks.live / 1.6f)
-        if (hit) trigger(now)
+        // chop = rotation on any axis; the force slider scales the rad/s threshold
+        publishLive(sqrt(x * x + y * y + z * z) / 1.6f)
+        feedDetectors(x, y, z, c.forceG * 1.6f, c, now)
     }
 
     private fun publishLive(v: Float) {
@@ -334,17 +366,11 @@ object Engine : SensorEventListener {
 
     // --------------------------------------------------------------- trigger
 
-    private fun trigger(now: Long) {
+    private fun trigger(now: Long, mask: Int) {
         val c = Store.config.value
         if (now < cooldownUntil || confirmPending) return
-        if (testMode) {
-            cooldownUntil = now + 700L
-            testHits.value = testHits.value + 1
-            Vibe.buzz(app, c.vibration)
-            resetChains()
-            return
-        }
-        DebugLog.add("${c.gesture} detected")
+        val who = Algo.entries.filter { (mask and it.bit) != 0 }.joinToString("+") { it.short }
+        DebugLog.add("${c.gesture} detected by $who")
         if (c.protection) {
             if (now < freefallUntil) {
                 DebugLog.add("blocked: drop check")
