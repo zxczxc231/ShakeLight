@@ -3,6 +3,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- subtle shake waves, inner pair -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4D8D"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M36,43.4A22,22 0 0,0 36,68.6" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4D8D"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M72,43.4A22,22 0 0,1 72,68.6" />
+
+    <!-- outer pair, fainter -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4D8D"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M30.2,39.4A29,29 0 0,0 30.2,72.6" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4D8D"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M77.8,39.4A29,29 0 0,1 77.8,72.6" />
+
+    <!-- flashlight -->
     <path
         android:fillColor="#FF4D8D"
         android:pathData="M42,30h24v10l-5,8v30a4,4 0 0,1 -4,4h-6a4,4 0 0,1 -4,-4V48l-5,-8z" />
