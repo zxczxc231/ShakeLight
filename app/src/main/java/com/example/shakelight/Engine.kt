@@ -167,7 +167,7 @@ object Engine : SensorEventListener {
         for (d in detectors) d.reset()
     }
 
-    /** Feeds one sample to every enabled method (all five while the Test sheet is open). */
+    /** Feeds one sample to every enabled method (all of them while the Test sheet is open). */
     private fun feedDetectors(x: Float, y: Float, z: Float, thr: Float, c: Config, now: Long) {
         var mask = 0
         for (a in Algo.entries) {

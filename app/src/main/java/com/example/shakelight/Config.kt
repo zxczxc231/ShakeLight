@@ -19,7 +19,7 @@ data class Config(
     val forceG: Float = 4.0f,
     /** Back-and-forth shakes needed (2 or 3) */
     val shakes: Int = 2,
-    /** Bitmask of enabled detection methods (see Algo.bit). Default: Flick only. */
+    /** Bitmask of enabled detection methods (see Algo.bit). Default: Flick only. 0 means none. */
     val algos: Int = 1,
     /** Wait after a gesture before switching, 100..600 ms. */
     val confirmMs: Int = 200,
@@ -32,7 +32,11 @@ data class Config(
     val pauseBelowPct: Int = 0,
     val brightnessPct: Int = 100,
     val mode: Mode = Mode.TORCH,
-    val theme: ThemePref = ThemePref.SYSTEM,
+    val theme: ThemePref = ThemePref.DARK,
+    /** 0..7 = preset accent (see Accents), 8 = custom colour. */
+    val accent: Int = 0,
+    /** Custom accent as ARGB. */
+    val customAccent: Int = 0xFFFF4D8D.toInt(),
 )
 
 object Store {
@@ -49,7 +53,7 @@ object Store {
             gesture = enumOf(prefs.getString("gesture", null), d.gesture),
             forceG = prefs.getFloat("forceG", d.forceG),
             shakes = prefs.getInt("shakes", d.shakes),
-            algos = prefs.getInt("algos", d.algos),
+            algos = loadAlgos(d.algos),
             confirmMs = prefs.getInt("confirmMs", d.confirmMs),
             protection = prefs.getBoolean("protection", d.protection),
             pocketGuard = prefs.getBoolean("pocketGuard", d.pocketGuard),
@@ -60,8 +64,24 @@ object Store {
             pauseBelowPct = prefs.getInt("pauseBelowPct", d.pauseBelowPct),
             brightnessPct = prefs.getInt("brightnessPct", d.brightnessPct),
             mode = enumOf(prefs.getString("mode", null), d.mode),
-            theme = enumOf(prefs.getString("theme", null), d.theme),
+            theme = enumOf(prefs.getString("theme2", null), d.theme),
+            accent = prefs.getInt("accent", d.accent).coerceIn(0, 8),
+            customAccent = prefs.getInt("customAccent", d.customAccent),
         )
+    }
+
+    /**
+     * Detection methods used to be Flick, Alternating, Any, Energy, Sharp (bits 0..4). Alternating
+     * and Energy are gone, so old settings are converted once. A removed method that was the only
+     * one on falls back to Flick.
+     */
+    private fun loadAlgos(def: Int): Int {
+        if (prefs.contains("algos2")) return prefs.getInt("algos2", def).and(0b111)
+        if (!prefs.contains("algos")) return def
+        val old = prefs.getInt("algos", 1)
+        var m = (old and 1) or (((old shr 2) and 1) shl 1) or (((old shr 4) and 1) shl 2)
+        if (m == 0 && old != 0) m = 1
+        return m
     }
 
     fun update(block: (Config) -> Config) {
@@ -75,7 +95,7 @@ object Store {
             .putString("gesture", c.gesture.name)
             .putFloat("forceG", c.forceG)
             .putInt("shakes", c.shakes)
-            .putInt("algos", c.algos)
+            .putInt("algos2", c.algos)
             .putInt("confirmMs", c.confirmMs)
             .putBoolean("protection", c.protection)
             .putBoolean("pocketGuard", c.pocketGuard)
@@ -86,7 +106,9 @@ object Store {
             .putInt("pauseBelowPct", c.pauseBelowPct)
             .putInt("brightnessPct", c.brightnessPct)
             .putString("mode", c.mode.name)
-            .putString("theme", c.theme.name)
+            .putString("theme2", c.theme.name)
+            .putInt("accent", c.accent)
+            .putInt("customAccent", c.customAccent)
             .apply()
     }
 
