@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         Store.init(this)
         Torch.init(this)
         Engine.init(this)

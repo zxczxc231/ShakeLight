@@ -27,3 +27,9 @@ Shake-to-toggle flashlight with torch brightness (synced with the system flashli
 2. Open the repository's Actions tab, pick "Build APK" and wait for the run to finish.
 3. Success: download `ShakeLight-apk` from the run's Artifacts and install `app-debug.apk` on the phone.
 4. Failure: open the failed step to copy the error text, or download the `build-log` artifact.
+
+## Updating
+
+Builds are signed with the fixed key in `app/debug.keystore`, so a new APK installs over the old one and keeps your settings. The first build with this key needs the older install removed once (Android sees a different signature).
+
+If the app crashes, it shows the error with a Copy button the next time you open it. Help (?) in Settings has Copy debug log.

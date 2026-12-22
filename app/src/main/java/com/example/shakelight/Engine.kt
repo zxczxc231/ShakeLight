@@ -29,8 +29,11 @@ object Engine : SensorEventListener {
     enum class Status { OFF, APP_ONLY, ALWAYS, POCKET, PAUSED_NIGHT, PAUSED_BATTERY }
 
     private const val G = 9.80665f
-    private const val COOLDOWN_MS = 1200L
+
+    /** Pause after the light actually switched (or a test hit), so the next gesture works quickly. */
+    private const val COOLDOWN_MS = 600L
     private const val CONFIRM_MS = 450L
+    private const val FAST_US = 10_000 // 100 Hz
 
     private lateinit var app: Context
     private lateinit var sm: SensorManager
@@ -52,10 +55,16 @@ object Engine : SensorEventListener {
     private var pocketOn = false
     private var batteryPaused = false
 
-    private val chain = PeakChain()
+    private val chain = PeakChain() // shake: alternating strokes
+    private val flicks = FlickChain() // chop: fast one-way flicks
     private var cooldownUntil = 0L
+    private var confirmPending = false
+
     private var freefallUntil = 0L
-    private var lastStepAt = -100_000L
+    private var lowGSince = 0L
+    private val stepT = LongArray(4)
+    private var stepN = 0
+
     private var gx = 0f
     private var gy = 0f
     private var gz = 0f
@@ -143,18 +152,30 @@ object Engine : SensorEventListener {
         Build.VERSION.SDK_INT < 29 ||
             app.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
+    private fun unregisterMotion() {
+        accel?.let { sm.unregisterListener(this, it) }
+        gyro?.let { sm.unregisterListener(this, it) }
+        steps?.let { sm.unregisterListener(this, it) }
+    }
+
+    private fun resetChains() {
+        chain.reset()
+        flicks.reset()
+    }
+
     private fun setMotion(want: Boolean, c: Config) {
         if (want) {
             val wantSteps = c.protection && hasActivityPermission()
             if (!motionOn || motionGesture != c.gesture || stepOn != wantSteps) {
-                sm.unregisterListener(this, accel)
-                gyro?.let { sm.unregisterListener(this, it) }
-                steps?.let { sm.unregisterListener(this, it) }
+                unregisterMotion()
                 gravInit = false
-                chain.reset()
-                accel?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, main) }
+                resetChains()
+                lowGSince = 0L
+                stepN = 0
+                val accelRate = if (c.gesture == Gesture.SHAKE) FAST_US else SensorManager.SENSOR_DELAY_GAME
+                accel?.let { sm.registerListener(this, it, accelRate, main) }
                 if (c.gesture == Gesture.CHOP) {
-                    gyro?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, main) }
+                    gyro?.let { sm.registerListener(this, it, FAST_US, main) }
                 }
                 stepOn = false
                 if (wantSteps) {
@@ -165,14 +186,14 @@ object Engine : SensorEventListener {
                 }
                 motionOn = true
                 motionGesture = c.gesture
+                DebugLog.add("listening: ${c.gesture}, steps=${stepOn}, gyro=${gyro != null}")
             }
         } else if (motionOn) {
-            sm.unregisterListener(this, accel)
-            gyro?.let { sm.unregisterListener(this, it) }
-            steps?.let { sm.unregisterListener(this, it) }
+            unregisterMotion()
             motionOn = false
             stepOn = false
-            chain.reset()
+            resetChains()
+            DebugLog.add("stopped listening")
         }
     }
 
@@ -199,8 +220,8 @@ object Engine : SensorEventListener {
         val now = SystemClock.elapsedRealtime()
         when (e.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> onAccel(e.values[0], e.values[1], e.values[2], now)
-            Sensor.TYPE_GYROSCOPE -> onGyro(e.values[0], now)
-            Sensor.TYPE_STEP_DETECTOR -> lastStepAt = now
+            Sensor.TYPE_GYROSCOPE -> onGyro(e.values[0], e.values[1], e.values[2], now)
+            Sensor.TYPE_STEP_DETECTOR -> onStep(now)
             Sensor.TYPE_PROXIMITY -> {
                 near = e.values[0] < min(e.sensor.maximumRange, 5f)
                 evalPocket()
@@ -223,7 +244,16 @@ object Engine : SensorEventListener {
             gy = 0.9f * gy + 0.1f * y
             gz = 0.9f * gz + 0.1f * z
         }
-        if (sqrt(x * x + y * y + z * z) / G < 0.35f) freefallUntil = now + 1500
+
+        // Free fall = near-zero reading that LASTS. A hard shake or chop only dips for a
+        // sample or two, so it must stay low for 100 ms before it counts as a drop.
+        val raw = sqrt(x * x + y * y + z * z) / G
+        if (raw < 0.35f) {
+            if (lowGSince == 0L) lowGSince = now
+            if (now - lowGSince >= 100L) freefallUntil = now + 1500
+        } else {
+            lowGSince = 0L
+        }
 
         val c = Store.config.value
         if (c.gesture != Gesture.SHAKE) return
@@ -232,12 +262,12 @@ object Engine : SensorEventListener {
         if (hit) trigger(now)
     }
 
-    private fun onGyro(rate: Float, now: Long) {
+    private fun onGyro(x: Float, y: Float, z: Float, now: Long) {
         val c = Store.config.value
         if (c.gesture != Gesture.CHOP) return
-        // chop = quick wrist flick about the phone's x axis; force slider scales rad/s
-        val hit = chain.feed(rate, 0f, 0f, c.forceG * 1.6f, c.shakes * 2, now)
-        publishLive(chain.live / 1.6f)
+        // chop = fast flick on any axis; the force slider scales the rad/s threshold
+        val hit = flicks.feed(x, y, z, c.forceG * 1.6f, c.shakes, now)
+        publishLive(flicks.live / 1.6f)
         if (hit) trigger(now)
     }
 
@@ -245,13 +275,38 @@ object Engine : SensorEventListener {
         if (testMode) liveG.value = max(v, liveG.value * 0.96f)
     }
 
+    // ----------------------------------------------------------------- steps
+
+    private fun onStep(now: Long) {
+        for (i in 0..2) stepT[i] = stepT[i + 1]
+        stepT[3] = now
+        if (stepN < 4) stepN++
+    }
+
+    /**
+     * Walking = four steps in a row at a walking rhythm (0.3 - 1.1 s apart), the latest one
+     * recent. A single false step from waving the phone does not count.
+     */
+    private fun walking(now: Long): Boolean {
+        if (stepN < 4 || now - stepT[3] > 1500) return false
+        for (i in 0..2) {
+            val d = stepT[i + 1] - stepT[i]
+            if (d < 300 || d > 1100) return false
+        }
+        return true
+    }
+
     // ---------------------------------------------------------------- pocket
 
     private val pocketRunnable = Runnable {
         pocketPending = false
         inPocket = true
+        DebugLog.add("pocket: entered")
         val c = Store.config.value
-        if (c.pocketGuard && Torch.lit.value) Torch.turnOff()
+        if (c.pocketGuard && Torch.lit.value) {
+            Torch.turnOff()
+            DebugLog.add("pocket: light switched off")
+        }
         refresh()
     }
 
@@ -271,6 +326,7 @@ object Engine : SensorEventListener {
             pocketPending = false
             if (inPocket) {
                 inPocket = false
+                DebugLog.add("pocket: left")
                 refresh()
             }
         }
@@ -280,46 +336,69 @@ object Engine : SensorEventListener {
 
     private fun trigger(now: Long) {
         val c = Store.config.value
-        if (now < cooldownUntil) return
+        if (now < cooldownUntil || confirmPending) return
         if (testMode) {
-            cooldownUntil = now + COOLDOWN_MS
+            cooldownUntil = now + 700L
             testHits.value = testHits.value + 1
             Vibe.buzz(app, c.vibration)
+            resetChains()
             return
         }
+        DebugLog.add("${c.gesture} detected")
         if (c.protection) {
-            if (now < freefallUntil) return
-            if (stepOn && now - lastStepAt < 2500) return
+            if (now < freefallUntil) {
+                DebugLog.add("blocked: drop check")
+                return
+            }
+            if (stepOn && walking(now)) {
+                DebugLog.add("blocked: walking")
+                return
+            }
         }
-        if (c.pocketGuard && inPocket) return
-        if (!uiVisible && !backgroundAllowed(c)) return
+        if (c.pocketGuard && inPocket) {
+            DebugLog.add("blocked: in pocket")
+            return
+        }
+        if (!uiVisible && !backgroundAllowed(c)) {
+            DebugLog.add("blocked: listening rules")
+            return
+        }
         if (c.mode == Mode.SCREEN && !uiVisible) return
-        if (confirmPending) return
         // Don't switch yet: wait CONFIRM_MS, then re-check (see confirmRunnable).
-        cooldownUntil = now + COOLDOWN_MS
         confirmPending = true
         main.postDelayed(confirmRunnable, CONFIRM_MS)
     }
 
-    private var confirmPending = false
-
     /**
-     * Runs shortly after a shake was detected. Cancels the switch if, in the meantime,
-     * the phone was covered (pocket), dropped, or a step was taken. Nothing has been
-     * switched or vibrated before this point, so a cancelled shake leaves no trace.
+     * Runs shortly after a gesture was detected. Cancels the switch if, in the meantime,
+     * the phone was covered (pocket), dropped, or walking was detected. Nothing has been
+     * switched or vibrated before this point, so a cancelled gesture leaves no trace.
      */
     private val confirmRunnable = Runnable {
         confirmPending = false
         val c = Store.config.value
         val now = SystemClock.elapsedRealtime()
-        if (c.pocketGuard && (inPocket || near)) return@Runnable
+        if (c.pocketGuard && (inPocket || near)) {
+            DebugLog.add("cancelled: phone covered (proximity)")
+            return@Runnable
+        }
         if (c.protection) {
-            if (now < freefallUntil) return@Runnable
-            if (stepOn && now - lastStepAt < 2500) return@Runnable
+            if (now < freefallUntil) {
+                DebugLog.add("cancelled: drop check")
+                return@Runnable
+            }
+            if (stepOn && walking(now)) {
+                DebugLog.add("cancelled: walking")
+                return@Runnable
+            }
         }
         if (!uiVisible && !backgroundAllowed(c)) return@Runnable
         if (c.mode == Mode.SCREEN && !uiVisible) return@Runnable
         Vibe.buzz(app, c.vibration)
         Torch.toggle()
+        DebugLog.add("light -> ${if (Torch.lit.value) "ON" else "OFF"}")
+        // Start the short pause only now, and drop motion left over from this gesture.
+        cooldownUntil = SystemClock.elapsedRealtime() + COOLDOWN_MS
+        resetChains()
     }
 }

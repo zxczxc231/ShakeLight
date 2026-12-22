@@ -101,11 +101,26 @@ private val Blue = Color(0xFF64B5F6)
 fun AppRoot() {
     val cfg by Store.config.collectAsState()
     AppTheme {
+        val ctx = LocalContext.current
+        var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
         var page by remember { mutableStateOf(0) }
         BackHandler(enabled = page == 1) { page = 0 }
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             if (page == 0) MainScreen(onSettings = { page = 1 }) else SettingsScreen(onBack = { page = 0 })
             ScreenLight()
+        }
+        crash?.let { text ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("ShakeLight crashed last time") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(text, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { copyText(ctx, text) }) { Text("Copy") } },
+                dismissButton = { TextButton(onClick = { CrashLog.clear(ctx); crash = null }) { Text("Dismiss") } },
+            )
         }
     }
 }
@@ -648,7 +663,10 @@ private fun ForceSheet(onDismiss: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Each $unit is a quick back-and-forth that passes the line. Higher force means you have to shake harder.",
+                if (cfg.gesture == Gesture.SHAKE)
+                    "Each shake is a quick back-and-forth that passes the line. Higher force means you have to shake harder."
+                else
+                    "Only the fast flick counts. The slower return stroke is ignored, so a lopsided chop works. Higher force means a harder flick.",
                 color = cs.onSurfaceVariant, fontSize = 13.sp,
             )
             Spacer(Modifier.height(20.dp))
@@ -739,9 +757,15 @@ private fun ListenSheet(onDismiss: () -> Unit) {
 
 @Composable
 private fun HelpDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+        dismissButton = {
+            TextButton(onClick = { copyText(ctx, "Config: ${Store.config.value}\n" + DebugLog.dump()) }) {
+                Text("Copy debug log")
+            }
+        },
         title = { Text("How it works") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -750,6 +774,7 @@ private fun HelpDialog(onDismiss: () -> Unit) {
                 Text("Pocket guard: when the proximity sensor is covered (and it is dark, or the light is on) the app ignores shakes and turns the light off. This is the app's own sensor check, not Samsung's setting.")
                 Text("Accident protection ignores steps (needs the Physical activity permission) and drops.")
                 Text("Samsung tip: add ShakeLight to Settings > Battery > Background usage limits > Never auto sleeping apps so background listening is not killed.")
+                Text("If something doesn't work, try it a few times, then tap Copy debug log and paste it to Claude. It lists what the detector decided each time.")
             }
         },
     )
