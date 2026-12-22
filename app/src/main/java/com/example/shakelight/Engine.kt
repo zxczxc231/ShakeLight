@@ -32,7 +32,6 @@ object Engine : SensorEventListener {
 
     /** Pause after the light actually switched (or a test hit), so the next gesture works quickly. */
     private const val COOLDOWN_MS = 600L
-    private const val CONFIRM_MS = 450L
     private const val FAST_US = 10_000 // 100 Hz
 
     private lateinit var app: Context
@@ -390,9 +389,9 @@ object Engine : SensorEventListener {
             return
         }
         if (c.mode == Mode.SCREEN && !uiVisible) return
-        // Don't switch yet: wait CONFIRM_MS, then re-check (see confirmRunnable).
+        // Don't switch yet: wait the confirm delay, then re-check (see confirmRunnable).
         confirmPending = true
-        main.postDelayed(confirmRunnable, CONFIRM_MS)
+        main.postDelayed(confirmRunnable, c.confirmMs.toLong())
     }
 
     /**

@@ -21,6 +21,8 @@ data class Config(
     val shakes: Int = 2,
     /** Bitmask of enabled detection methods (see Algo.bit). Default: Flick only. */
     val algos: Int = 1,
+    /** Wait after a gesture before switching, 100..600 ms. */
+    val confirmMs: Int = 200,
     val protection: Boolean = true,
     val pocketGuard: Boolean = true,
     val autoOffMin: Int = 10,
@@ -48,6 +50,7 @@ object Store {
             forceG = prefs.getFloat("forceG", d.forceG),
             shakes = prefs.getInt("shakes", d.shakes),
             algos = prefs.getInt("algos", d.algos),
+            confirmMs = prefs.getInt("confirmMs", d.confirmMs),
             protection = prefs.getBoolean("protection", d.protection),
             pocketGuard = prefs.getBoolean("pocketGuard", d.pocketGuard),
             autoOffMin = prefs.getInt("autoOffMin", d.autoOffMin),
@@ -73,6 +76,7 @@ object Store {
             .putFloat("forceG", c.forceG)
             .putInt("shakes", c.shakes)
             .putInt("algos", c.algos)
+            .putInt("confirmMs", c.confirmMs)
             .putBoolean("protection", c.protection)
             .putBoolean("pocketGuard", c.pocketGuard)
             .putInt("autoOffMin", c.autoOffMin)

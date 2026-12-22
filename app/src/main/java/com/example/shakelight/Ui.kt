@@ -469,6 +469,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     "Ignores shakes and switches the light off when the phone is in a pocket",
                     cfg.pocketGuard,
                 ) { Store.update { c -> c.copy(pocketGuard = it) } }
+                Divider()
+                SliderRow(
+                    Icons.Filled.Timer, "Confirm delay",
+                    "Wait after a gesture before switching. Shorter is faster, longer is safer in a pocket",
+                    cfg.confirmMs.toFloat(), 100f..600f,
+                    String.format(Locale.US, "%.2f s", cfg.confirmMs / 1000f),
+                ) { v -> Store.update { c -> c.copy(confirmMs = (v / 10f).roundToInt() * 10) } }
             }
 
             SectionLabel("DETECTION (TESTING)")
@@ -580,6 +587,32 @@ private fun ToggleRow(
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = cs.primary, checkedThumbColor = cs.onPrimary),
+        )
+    }
+}
+
+@Composable
+private fun SliderRow(
+    icon: ImageVector, title: String, subtitle: String,
+    value: Float, range: ClosedFloatingPointRange<Float>, label: String, onChange: (Float) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RowIcon(icon)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = cs.primary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(activeTrackColor = cs.primary, thumbColor = Color.White),
         )
     }
 }
