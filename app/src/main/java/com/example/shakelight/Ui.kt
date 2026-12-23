@@ -675,7 +675,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ) { v -> Store.update { c -> c.copy(confirmMs = (v / 10f).roundToInt() * 10) } }
             }
 
-            SectionLabel(stringResource(R.string.sec_detection))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(stringResource(R.string.sec_detection), Modifier.weight(1f))
+                TextButton(onClick = { showForce = true }) {
+                    Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
+                }
+            }
             Panel {
                 Algo.entries.forEachIndexed { i, a ->
                     if (i > 0) Divider()
@@ -684,14 +691,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                             c.copy(algos = if (on) c.algos or a.bit else c.algos and a.bit.inv())
                         }
                     }
-                }
-            }
-            // Outside the card, bottom right, mirroring the Test button above the Shake card.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showForce = true }) {
-                    Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
                 }
             }
             if (cfg.algos == 0) {
