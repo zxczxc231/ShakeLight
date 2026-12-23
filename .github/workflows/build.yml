@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -29,13 +31,21 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/ShakeLight-latest.apk
 
-
-      - name: Upload APK
+      - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ShakeLight-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: dist/ShakeLight-latest.apk
+
+      - name: Publish APK to Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ShakeLight Latest
+          files: dist/ShakeLight-latest.apk
+          make_latest: false
 
       - name: Upload build log
         if: always()
@@ -43,5 +53,3 @@ jobs:
         with:
           name: build-log
           path: build.log
-
- 
