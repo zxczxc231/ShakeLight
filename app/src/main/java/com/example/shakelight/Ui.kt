@@ -677,12 +677,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { showForce = true }) {
-                        Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
-                    }
+            }
+            // Outside the card, bottom right, mirroring the Test button above the Shake card.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { showForce = true }) {
+                    Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
                 }
             }
             if (cfg.algos == 0) {
