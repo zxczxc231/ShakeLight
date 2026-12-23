@@ -80,7 +80,7 @@ class ShakeService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, localized(Store.config.value.language).getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -94,14 +94,17 @@ class ShakeService : Service() {
         val off = PendingIntent.getService(
             this, 2, Intent(this, ShakeService::class.java).setAction(ACTION_LIGHT_OFF), flags
         )
-        val text = when {
-            lit -> "Light is on"
-            s == Engine.Status.POCKET -> "In pocket, paused"
-            s == Engine.Status.ALWAYS -> "Listening for shake"
-            s == Engine.Status.PAUSED_NIGHT -> "Paused until evening"
-            s == Engine.Status.PAUSED_BATTERY -> "Paused, low battery"
-            else -> "Ready"
-        }
+        val lc = localized(Store.config.value.language)
+        val text = lc.getString(
+            when {
+                lit -> R.string.notif_on
+                s == Engine.Status.POCKET -> R.string.status_pocket
+                s == Engine.Status.ALWAYS -> R.string.notif_listening
+                s == Engine.Status.PAUSED_NIGHT -> R.string.status_night
+                s == Engine.Status.PAUSED_BATTERY -> R.string.status_battery
+                else -> R.string.notif_ready
+            }
+        )
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("ShakeLight")
@@ -110,8 +113,8 @@ class ShakeService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
-        if (lit) b.addAction(0, "Light off", off)
-        b.addAction(0, "Stop listening", stop)
+        if (lit) b.addAction(0, lc.getString(R.string.light_off), off)
+        b.addAction(0, lc.getString(R.string.notif_stop), stop)
         return b.build()
     }
 

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Palette
@@ -89,6 +90,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -110,6 +112,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -135,6 +138,9 @@ private val Blue = Color(0xFF64B5F6)
 @Composable
 fun AppRoot() {
     val cfg by Store.config.collectAsState()
+    val baseCtx = LocalContext.current
+    val lctx = remember(baseCtx, cfg.language) { baseCtx.localized(cfg.language) }
+    CompositionLocalProvider(LocalContext provides lctx, LocalAct provides (baseCtx as ComponentActivity)) {
     AppTheme(cfg.theme, accentColor(cfg)) {
         val ctx = LocalContext.current
         var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
@@ -178,6 +184,7 @@ fun AppRoot() {
             )
         }
     }
+    }
 }
 
 /** Full-screen white light for the "Screen" mode. */
@@ -186,7 +193,7 @@ private fun ScreenLight() {
     val cfg by Store.config.collectAsState()
     val lit by Torch.lit.collectAsState()
     val on = lit && cfg.mode == Mode.SCREEN
-    val activity = LocalContext.current as ComponentActivity
+    val activity = LocalAct.current
     DisposableEffect(on, cfg.brightnessPct) {
         val w = activity.window
         if (on) {
@@ -212,19 +219,22 @@ private fun ScreenLight() {
                 },
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Text("Tap to turn off", color = Color.Gray, modifier = Modifier.padding(40.dp))
+            Text(stringResource(R.string.tap_off), color = Color.Gray, modifier = Modifier.padding(40.dp))
         }
     }
 }
 
-private fun statusText(s: Engine.Status) = when (s) {
-    Engine.Status.OFF -> "Shake is off"
-    Engine.Status.APP_ONLY -> "Listening while app is open"
-    Engine.Status.ALWAYS -> "Always listening"
-    Engine.Status.POCKET -> "In pocket, paused"
-    Engine.Status.PAUSED_NIGHT -> "Paused until evening"
-    Engine.Status.PAUSED_BATTERY -> "Paused, low battery"
-}
+@Composable
+private fun statusText(s: Engine.Status) = stringResource(
+    when (s) {
+        Engine.Status.OFF -> R.string.status_off
+        Engine.Status.APP_ONLY -> R.string.status_app_only
+        Engine.Status.ALWAYS -> R.string.status_always
+        Engine.Status.POCKET -> R.string.status_pocket
+        Engine.Status.PAUSED_NIGHT -> R.string.status_night
+        Engine.Status.PAUSED_BATTERY -> R.string.status_battery
+    }
+)
 
 private fun statusColor(s: Engine.Status) = when (s) {
     Engine.Status.ALWAYS, Engine.Status.APP_ONLY -> Green
@@ -267,7 +277,7 @@ fun MainScreen(onSettings: () -> Unit) {
             IconButton(
                 onClick = onSettings,
                 modifier = Modifier.size(52.dp).border(1.dp, cs.outline, CircleShape),
-            ) { Icon(Icons.Filled.Tune, "Settings") }
+            ) { Icon(Icons.Filled.Tune, stringResource(R.string.settings)) }
         }
 
         Spacer(Modifier.weight(1f))
@@ -279,7 +289,7 @@ fun MainScreen(onSettings: () -> Unit) {
         // Permission state is re-read every time the app comes back to the front.
         val ctx = LocalContext.current
         var tick by remember { mutableIntStateOf(0) }
-        val activity = ctx as ComponentActivity
+        val activity = LocalAct.current
         DisposableEffect(activity) {
             val obs = LifecycleEventObserver { _, e ->
                 if (e == Lifecycle.Event.ON_RESUME) {
@@ -302,39 +312,45 @@ fun MainScreen(onSettings: () -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PermButton(Icons.Filled.DirectionsWalk, "Activity access", activityOk) {
+            PermButton(Icons.Filled.DirectionsWalk, stringResource(R.string.perm_activity), activityOk) {
                 if (activityOk || Build.VERSION.SDK_INT < 29) openAppSettings(ctx)
                 else activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (lit) "Light on" else "Light off",
+                    stringResource(if (lit) R.string.light_on else R.string.light_off),
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(6.dp))
                 val hint = when {
-                    !canLight -> "No flashlight found on this device"
-                    cfg.shakeEnabled -> {
-                        val n = if (cfg.shakes == 2) "two" else "three"
-                        val g = if (cfg.gesture == Gesture.SHAKE) "shakes" else "chops"
-                        "Tap, or give it $n quick $g"
-                    }
-                    else -> "Tap to switch the light"
+                    !canLight -> stringResource(R.string.hint_no_flash)
+                    cfg.shakeEnabled -> stringResource(
+                        when {
+                            cfg.gesture == Gesture.SHAKE && cfg.shakes == 2 -> R.string.hint_shakes_2
+                            cfg.gesture == Gesture.SHAKE -> R.string.hint_shakes_3
+                            cfg.shakes == 2 -> R.string.hint_chops_2
+                            else -> R.string.hint_chops_3
+                        }
+                    )
+                    else -> stringResource(R.string.hint_tap)
                 }
                 Text(hint, color = cs.onSurfaceVariant, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
-            PermButton(Icons.Filled.BatteryChargingFull, "Battery optimization", batteryOk) {
+            PermButton(Icons.Filled.BatteryChargingFull, stringResource(R.string.perm_battery), batteryOk) {
                 requestBatteryExemption(ctx, batteryOk)
             }
         }
 
         // Warnings name whatever is missing.
+        val wActivity = stringResource(R.string.warn_activity)
+        val wBattery = stringResource(R.string.warn_battery)
+        val wDetect = stringResource(R.string.warn_nodetect)
         val warnings = buildList {
-            if (!activityOk) add("Activity access not granted, walking protection may not work")
-            if (!batteryOk) add("Battery optimization still on, it may stop in the background")
-            if (cfg.shakeEnabled && cfg.algos == 0) add("No detection method selected, shaking won't switch the light")
+            if (!activityOk) add(wActivity)
+            if (!batteryOk) add(wBattery)
+            if (cfg.shakeEnabled && cfg.algos == 0) add(wDetect)
         }
         if (warnings.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -351,22 +367,24 @@ fun MainScreen(onSettings: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         BrightnessCard(cfg.brightnessPct)
         Spacer(Modifier.height(12.dp))
+        val vOn = stringResource(R.string.v_on)
+        val vOff = stringResource(R.string.v_off)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickTile(Icons.Filled.Vibration, "Shake", if (cfg.shakeEnabled) "On" else "Off", cfg.shakeEnabled) {
+            QuickTile(Icons.Filled.Vibration, stringResource(R.string.shake), if (cfg.shakeEnabled) vOn else vOff, cfg.shakeEnabled) {
                 Store.update { it.copy(shakeEnabled = !it.shakeEnabled) }
             }
-            QuickTile(Icons.Filled.Shield, "Protection", if (cfg.protection) "On" else "Off", cfg.protection) {
+            QuickTile(Icons.Filled.Shield, stringResource(R.string.protection), if (cfg.protection) vOn else vOff, cfg.protection) {
                 Store.update { it.copy(protection = !it.protection) }
             }
             QuickTile(
-                Icons.Filled.Timer, "Auto-off",
-                if (cfg.autoOffMin == 0) "Off" else "${cfg.autoOffMin} min", cfg.autoOffMin != 0,
+                Icons.Filled.Timer, stringResource(R.string.auto_off),
+                if (cfg.autoOffMin == 0) vOff else stringResource(R.string.minutes_fmt, cfg.autoOffMin), cfg.autoOffMin != 0,
             ) {
                 val opts = listOf(0, 1, 5, 10, 30)
                 val next = opts[(opts.indexOf(cfg.autoOffMin) + 1) % opts.size]
                 Store.update { it.copy(autoOffMin = next) }
             }
-            QuickTile(Icons.Filled.NightsStay, "Background", if (cfg.background) "On" else "Off", cfg.background) {
+            QuickTile(Icons.Filled.NightsStay, stringResource(R.string.background), if (cfg.background) vOn else vOff, cfg.background) {
                 Store.update { it.copy(background = !it.background) }
             }
         }
@@ -410,7 +428,7 @@ private fun PowerButton(lit: Boolean, enabled: Boolean, onClick: () -> Unit) {
         ) {
             Icon(
                 if (lit) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
-                contentDescription = "Toggle light",
+                contentDescription = stringResource(R.string.toggle_light),
                 tint = if (lit) cs.onPrimary else cs.onSurfaceVariant,
                 modifier = Modifier.size(88.dp),
             )
@@ -444,12 +462,14 @@ private fun ModeTabs(mode: Mode) {
                     Mode.SCREEN -> Icon(Icons.Filled.LightMode, null, tint = tint, modifier = Modifier.size(24.dp))
                 }
                 Text(
-                    when (m) {
-                        Mode.TORCH -> "Torch"
-                        Mode.STROBE -> "Strobe"
-                        Mode.SOS -> "SOS"
-                        Mode.SCREEN -> "Screen"
-                    },
+                    stringResource(
+                        when (m) {
+                            Mode.TORCH -> R.string.mode_torch
+                            Mode.STROBE -> R.string.mode_strobe
+                            Mode.SOS -> R.string.mode_sos
+                            Mode.SCREEN -> R.string.mode_screen
+                        }
+                    ),
                     color = tint, fontSize = 13.sp,
                 )
             }
@@ -586,69 +606,72 @@ fun SettingsScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = cs.primary) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = cs.primary) }
             Text(
-                "Settings", fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                stringResource(R.string.settings), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                 color = cs.primary, modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { showHelp = true }) {
-                Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help", tint = cs.primary)
+                Icon(Icons.AutoMirrored.Filled.HelpOutline, stringResource(R.string.help), tint = cs.primary)
             }
         }
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("SHAKE", Modifier.weight(1f))
+                SectionLabel(stringResource(R.string.shake), Modifier.weight(1f))
                 TextButton(onClick = { showForce = true }) {
                     Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Test", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
                 }
             }
             Panel {
-                ToggleRow(Icons.Filled.Vibration, "Shake to toggle", null, cfg.shakeEnabled) {
+                ToggleRow(Icons.Filled.Vibration, stringResource(R.string.toggle_shake), null, cfg.shakeEnabled) {
                     Store.update { c -> c.copy(shakeEnabled = it) }
                 }
                 Divider()
-                SegRow(Icons.Filled.SwapHoriz, "Gesture", listOf("Shake", "Chop"), cfg.gesture.ordinal) {
+                SegRow(
+                    Icons.Filled.SwapHoriz, stringResource(R.string.gesture),
+                    listOf(stringResource(R.string.gesture_shake), stringResource(R.string.gesture_chop)), cfg.gesture.ordinal,
+                ) {
                     Store.update { c -> c.copy(gesture = Gesture.entries[it]) }
                 }
                 Divider()
-                NavRow(Icons.Filled.Speed, "Force", String.format(Locale.US, "%.1f g", cfg.forceG)) {
+                NavRow(Icons.Filled.Speed, stringResource(R.string.force), String.format(Locale.US, "%.1f g", cfg.forceG)) {
                     showForce = true
                 }
                 Divider()
                 SegRow(
                     Icons.Filled.Repeat,
-                    if (cfg.gesture == Gesture.SHAKE) "Shakes" else "Chops",
-                    listOf("Twice", "3 times"),
+                    stringResource(if (cfg.gesture == Gesture.SHAKE) R.string.shakes else R.string.chops),
+                    listOf(stringResource(R.string.twice), stringResource(R.string.three_times)),
                     if (cfg.shakes == 2) 0 else 1,
                 ) { Store.update { c -> c.copy(shakes = if (it == 0) 2 else 3) } }
                 Divider()
                 ToggleRow(
-                    Icons.Filled.Shield, "Accident protection",
-                    "Ignores walking steps and drops", cfg.protection,
+                    Icons.Filled.Shield, stringResource(R.string.protection_title),
+                    stringResource(R.string.protection_desc), cfg.protection,
                 ) { Store.update { c -> c.copy(protection = it) } }
                 Divider()
                 ToggleRow(
-                    Icons.Filled.PhoneAndroid, "Pocket guard",
-                    "Ignores shakes and switches the light off when the phone is in a pocket",
+                    Icons.Filled.PhoneAndroid, stringResource(R.string.pocket_title),
+                    stringResource(R.string.pocket_desc),
                     cfg.pocketGuard,
                 ) { Store.update { c -> c.copy(pocketGuard = it) } }
                 Divider()
                 SliderRow(
-                    Icons.Filled.Timer, "Confirm delay",
-                    "Wait after a gesture before switching. Shorter is faster, longer is safer in a pocket",
+                    Icons.Filled.Timer, stringResource(R.string.confirm_title),
+                    stringResource(R.string.confirm_desc),
                     cfg.confirmMs.toFloat(), 100f..600f,
                     String.format(Locale.US, "%.2f s", cfg.confirmMs / 1000f),
                 ) { v -> Store.update { c -> c.copy(confirmMs = (v / 10f).roundToInt() * 10) } }
             }
 
-            SectionLabel("DETECTION")
+            SectionLabel(stringResource(R.string.sec_detection))
             Panel {
                 Algo.entries.forEachIndexed { i, a ->
                     if (i > 0) Divider()
-                    ToggleRow(Icons.Filled.Sensors, a.title, a.blurb, (cfg.algos and a.bit) != 0) { on ->
+                    ToggleRow(Icons.Filled.Sensors, stringResource(a.titleRes), stringResource(a.blurbRes), (cfg.algos and a.bit) != 0) { on ->
                         Store.update { c ->
                             c.copy(algos = if (on) c.algos or a.bit else c.algos and a.bit.inv())
                         }
@@ -658,29 +681,28 @@ fun SettingsScreen(onBack: () -> Unit) {
                     TextButton(onClick = { showForce = true }) {
                         Icon(Icons.Filled.Sensors, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Test", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.test), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
             if (cfg.algos == 0) {
                 Text(
-                    "No detection method selected. Shaking won't switch the light.",
+                    stringResource(R.string.no_detect_settings),
                     color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
             }
             Text(
-                "The light switches when any enabled method fires. Test shows all three side by side. " +
-                    "Running more than one at a time can cause misfires, so Flick alone is recommended.",
+                stringResource(R.string.detect_footer),
                 color = cs.onSurfaceVariant, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
 
-            SectionLabel("APPEARANCE")
+            SectionLabel(stringResource(R.string.sec_appearance))
             Panel {
                 SegRow(
-                    Icons.Filled.DarkMode, "Theme",
-                    listOf("Dark", "Light", "System"),
+                    Icons.Filled.DarkMode, stringResource(R.string.theme),
+                    listOf(stringResource(R.string.theme_dark), stringResource(R.string.theme_light), stringResource(R.string.theme_system)),
                     when (cfg.theme) { ThemePref.DARK -> 0; ThemePref.LIGHT -> 1; ThemePref.SYSTEM -> 2 },
                 ) {
                     Store.update { c -> c.copy(theme = listOf(ThemePref.DARK, ThemePref.LIGHT, ThemePref.SYSTEM)[it]) }
@@ -690,40 +712,56 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RowIcon(Icons.Filled.Palette)
                         Spacer(Modifier.width(14.dp))
-                        Text("Accent colour", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.accent), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(12.dp))
                     AccentRow(cfg) { showPicker = true }
                 }
             }
 
-            SectionLabel("LIGHT")
+            SectionLabel(stringResource(R.string.sec_light))
             Panel {
                 val autoOpts = listOf(0, 1, 5, 10, 30)
                 SegRow(
-                    Icons.Filled.Timer, "Auto-off",
-                    listOf("Off", "1m", "5m", "10m", "30m"),
+                    Icons.Filled.Timer, stringResource(R.string.auto_off),
+                    listOf(stringResource(R.string.v_off), "1m", "5m", "10m", "30m"),
                     autoOpts.indexOf(cfg.autoOffMin).coerceAtLeast(0),
                 ) { Store.update { c -> c.copy(autoOffMin = autoOpts[it]) } }
                 Divider()
                 SegRow(
-                    Icons.Filled.Vibration, "Vibration",
-                    listOf("Off", "Light", "Strong"), cfg.vibration.ordinal,
+                    Icons.Filled.Vibration, stringResource(R.string.vibration),
+                    listOf(stringResource(R.string.v_off), stringResource(R.string.vib_light), stringResource(R.string.vib_strong)),
+                    cfg.vibration.ordinal,
                 ) { Store.update { c -> c.copy(vibration = Vib.entries[it]) } }
             }
 
-            SectionLabel("BACKGROUND")
+            SectionLabel(stringResource(R.string.background))
             Panel {
                 ToggleRow(
-                    Icons.Filled.NightsStay, "Work in background",
-                    "Shake works when closed or locked", cfg.background,
+                    Icons.Filled.NightsStay, stringResource(R.string.work_bg),
+                    stringResource(R.string.work_bg_desc), cfg.background,
                 ) { Store.update { c -> c.copy(background = it) } }
                 Divider()
-                val listenValue = buildString {
-                    append(if (cfg.onlyAtNight) "Only at night" else "Always")
-                    if (cfg.pauseBelowPct > 0) append(", pause below ${cfg.pauseBelowPct}%")
+                val listenValue = stringResource(if (cfg.onlyAtNight) R.string.only_night else R.string.always) +
+                    (if (cfg.pauseBelowPct > 0) stringResource(R.string.pause_below_fmt, cfg.pauseBelowPct) else "")
+                NavRow(Icons.Filled.BatteryAlert, stringResource(R.string.when_listen), listenValue) { showListen = true }
+            }
+
+            SectionLabel(stringResource(R.string.sec_language))
+            Panel {
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RowIcon(Icons.Filled.Language)
+                        Spacer(Modifier.width(14.dp))
+                        Text(stringResource(R.string.sec_language), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Segmented(
+                        Language.entries.map { it.nativeName },
+                        cfg.language.ordinal,
+                        { Store.update { c -> c.copy(language = Language.entries[it]) } },
+                    )
                 }
-                NavRow(Icons.Filled.BatteryAlert, "When to listen", listenValue) { showListen = true }
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -829,9 +867,9 @@ private fun ColorPickerDialog(initial: Color, onDismiss: () -> Unit, onApply: (I
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Custom colour") },
-        confirmButton = { TextButton(onClick = { onApply(argb() or 0xFF000000.toInt()) }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text(stringResource(R.string.custom_colour)) },
+        confirmButton = { TextButton(onClick = { onApply(argb() or 0xFF000000.toInt()) }) { Text(stringResource(R.string.apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -906,7 +944,7 @@ private fun ColorPickerDialog(initial: Color, onDismiss: () -> Unit, onApply: (I
                                 fromRgb((v shr 16) and 255, (v shr 8) and 255, v and 255, 'h')
                             }
                         },
-                        label = { Text("Hex") },
+                        label = { Text(stringResource(R.string.hex)) },
                         prefix = { Text("#") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -951,7 +989,7 @@ private fun ColorPickerDialog(initial: Color, onDismiss: () -> Unit, onApply: (I
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text,
+        text.uppercase(),
         modifier = modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
@@ -1117,38 +1155,51 @@ private fun ForceSheet(onDismiss: () -> Unit) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()
         ) {
-            val unit = if (cfg.gesture == Gesture.SHAKE) "shake" else "chop"
-            Text(if (cfg.gesture == Gesture.SHAKE) "Shake force" else "Chop force", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(if (cfg.gesture == Gesture.SHAKE) R.string.shake_force else R.string.chop_force),
+                fontSize = 26.sp, fontWeight = FontWeight.Bold,
+            )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Try it now. The bar shows how hard you are moving the phone. All three methods run side by side below; the light does not switch while this is open.",
+                stringResource(R.string.force_intro),
                 color = cs.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
             LiveMeter(live, cfg.forceG, 8f)
             Spacer(Modifier.height(12.dp))
             Algo.entries.forEachIndexed { i, a ->
-                AlgoRow(a.title, algoHits.getOrElse(i) { 0 }, (algoFlash and a.bit) != 0, (cfg.algos and a.bit) != 0)
+                AlgoRow(stringResource(a.titleRes), algoHits.getOrElse(i) { 0 }, (algoFlash and a.bit) != 0, (cfg.algos and a.bit) != 0)
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                if (hits > 0) "Detected $hits time${if (hits == 1) "" else "s"}" else
-                    "Give it ${if (cfg.shakes == 2) "two" else "three"} quick ${unit}s. A short pause between them is fine.",
+                when {
+                    hits == 1 -> stringResource(R.string.detected_one)
+                    hits > 1 -> stringResource(R.string.detected_n, hits)
+                    else -> stringResource(
+                        when {
+                            cfg.gesture == Gesture.SHAKE && cfg.shakes == 2 -> R.string.give_shakes_2
+                            cfg.gesture == Gesture.SHAKE -> R.string.give_shakes_3
+                            cfg.shakes == 2 -> R.string.give_chops_2
+                            else -> R.string.give_chops_3
+                        }
+                    )
+                },
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                if (cfg.gesture == Gesture.SHAKE)
-                    "Each shake is a quick back-and-forth that passes the line. Higher force means you have to shake harder."
-                else
-                    "Only the fast flick counts. The slower return stroke is ignored, so a lopsided chop works. Higher force means a harder flick.",
+                stringResource(if (cfg.gesture == Gesture.SHAKE) R.string.shake_explain else R.string.chop_explain),
                 color = cs.onSurfaceVariant, fontSize = 13.sp,
             )
             Spacer(Modifier.height(20.dp))
-            val presets = listOf("Gentle" to 2.5f, "Normal" to 4.0f, "Firm" to 6.0f)
+            val presets = listOf(
+                stringResource(R.string.preset_gentle) to 2.5f,
+                stringResource(R.string.preset_normal) to 4.0f,
+                stringResource(R.string.preset_firm) to 6.0f,
+            )
             val presetIdx = presets.indexOfFirst { abs(it.second - cfg.forceG) < 0.05f }
             Row(Modifier.fillMaxWidth()) {
-                Text("Force", color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                if (presetIdx < 0) Text("Custom", color = cs.primary, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.force), color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (presetIdx < 0) Text(stringResource(R.string.custom), color = cs.primary, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(8.dp))
             Segmented(presets.map { it.first }, presetIdx, { Store.update { c -> c.copy(forceG = presets[it].second) } })
@@ -1163,7 +1214,7 @@ private fun ForceSheet(onDismiss: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Text(String.format(Locale.US, "%.1f g", cfg.forceG), fontWeight = FontWeight.SemiBold)
             }
-            Text("Drag for an exact force", color = cs.onSurfaceVariant, fontSize = 13.sp)
+            Text(stringResource(R.string.drag_hint), color = cs.onSurfaceVariant, fontSize = 13.sp)
         }
     }
 }
@@ -1175,7 +1226,7 @@ private fun AlgoRow(name: String, hits: Int, flashing: Boolean, enabled: Boolean
         Box(Modifier.size(12.dp).clip(CircleShape).background(if (flashing) cs.primary else cs.outline))
         Spacer(Modifier.width(12.dp))
         Text(name, modifier = Modifier.weight(1f), fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal)
-        if (enabled) Text("on", color = cs.primary, fontSize = 12.sp)
+        if (enabled) Text(stringResource(R.string.on_tag), color = cs.primary, fontSize = 12.sp)
         Spacer(Modifier.width(12.dp))
         Text("$hits", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.width(36.dp))
     }
@@ -1207,13 +1258,13 @@ private fun ListenSheet(onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-            Text("When to listen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.when_listen), fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("Save battery by listening only when you need the light.", color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.listen_sub), color = cs.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
             Panel {
                 ToggleRow(
-                    Icons.Filled.NightsStay, "Only at night", "Background listening from 18:00 to 07:00",
+                    Icons.Filled.NightsStay, stringResource(R.string.only_night), stringResource(R.string.night_desc),
                     cfg.onlyAtNight,
                 ) { Store.update { c -> c.copy(onlyAtNight = it) } }
             }
@@ -1223,21 +1274,21 @@ private fun ListenSheet(onDismiss: () -> Unit) {
                     RowIcon(Icons.Filled.BatteryAlert)
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("Pause on low battery", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Stops background shake below this level until you charge", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                        Text(stringResource(R.string.low_batt_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.low_batt_desc), color = cs.onSurfaceVariant, fontSize = 13.sp)
                     }
                 }
                 val opts = listOf(0, 10, 15, 20, 30)
                 Spacer(Modifier.height(10.dp))
                 Segmented(
-                    listOf("Off", "10%", "15%", "20%", "30%"),
+                    listOf(stringResource(R.string.v_off), "10%", "15%", "20%", "30%"),
                     opts.indexOf(cfg.pauseBelowPct).coerceAtLeast(0),
                     { Store.update { c -> c.copy(pauseBelowPct = opts[it]) } },
                 )
                 Spacer(Modifier.height(12.dp))
             }
             Spacer(Modifier.height(14.dp))
-            Text("While the app is open, shake always works.", color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.while_open), color = cs.onSurfaceVariant)
         }
     }
 }
@@ -1246,15 +1297,15 @@ private fun ListenSheet(onDismiss: () -> Unit) {
 private fun HelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
-        title = { Text("How it works") },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.got_it)) } },
+        title = { Text(stringResource(R.string.help_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Shake (or chop) the phone to switch the light. Open Settings > Test to see your live force and tune it.")
-                Text("Brightness follows the system flashlight level in both directions, so changing it in the quick panel moves the slider here.")
-                Text("Pocket guard: when the proximity sensor is covered (and it is dark, or the light is on) the app ignores shakes and turns the light off. This is the app's own sensor check, not Samsung's setting.")
-                Text("Accident protection ignores steps and drops. Steps need the Physical activity permission: tap the walking button on the main screen to grant it.")
-                Text("Tap the battery button on the main screen so Android does not stop the app in the background.")
+                Text(stringResource(R.string.help_1))
+                Text(stringResource(R.string.help_2))
+                Text(stringResource(R.string.help_3))
+                Text(stringResource(R.string.help_4))
+                Text(stringResource(R.string.help_5))
             }
         },
     )

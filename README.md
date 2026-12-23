@@ -37,3 +37,7 @@ If the app crashes, it shows the error with a Copy button the next time you open
 ## Detection methods
 
 Settings > Detection has three switches (Flick, Any stroke, Sharp start); all of them can be off, which shows a warning. The light switches when any enabled method fires. Settings > Test runs all three at once and counts what each one catches. Running more than one at a time can cause misfires.
+
+## Language
+
+Settings > Language (last section) switches the app between English, Spanish, German and Bulgarian. It does not follow the phone's language. Texts live in `app/src/main/res/values*/strings.xml`.

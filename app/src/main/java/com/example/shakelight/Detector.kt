@@ -1,5 +1,6 @@
 package com.example.shakelight
 
+import androidx.annotation.StringRes
 import kotlin.math.sqrt
 
 /** One way of deciding "that was the gesture". All of them see the same sensor samples. */
@@ -13,10 +14,10 @@ interface Detector {
     fun feed(x: Float, y: Float, z: Float, threshold: Float, shakes: Int, now: Long): Boolean
 }
 
-enum class Algo(val title: String, val short: String, val blurb: String) {
-    FLICK("Flick (one-way)", "Flick", "Fast flicks in one direction. The return stroke is ignored"),
-    ANY("Any stroke", "Any", "Counts every hard stroke in either direction. Most lenient"),
-    SHARP("Sharp start", "Sharp", "Looks for sudden speed-ups, however long the stroke lasts");
+enum class Algo(@StringRes val titleRes: Int, val short: String, @StringRes val blurbRes: Int) {
+    FLICK(R.string.algo_flick_title, "Flick", R.string.algo_flick_blurb),
+    ANY(R.string.algo_any_title, "Any", R.string.algo_any_blurb),
+    SHARP(R.string.algo_sharp_title, "Sharp", R.string.algo_sharp_blurb);
 
     val bit: Int get() = 1 shl ordinal
 

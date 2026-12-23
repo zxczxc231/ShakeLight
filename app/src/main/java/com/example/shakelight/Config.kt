@@ -37,6 +37,7 @@ data class Config(
     val accent: Int = 0,
     /** Custom accent as ARGB. */
     val customAccent: Int = 0xFFFF4D8D.toInt(),
+    val language: Language = Language.EN,
 )
 
 object Store {
@@ -67,6 +68,7 @@ object Store {
             theme = enumOf(prefs.getString("theme2", null), d.theme),
             accent = prefs.getInt("accent", d.accent).coerceIn(0, 8),
             customAccent = prefs.getInt("customAccent", d.customAccent),
+            language = enumOf(prefs.getString("language", null), d.language),
         )
     }
 
@@ -109,6 +111,7 @@ object Store {
             .putString("theme2", c.theme.name)
             .putInt("accent", c.accent)
             .putInt("customAccent", c.customAccent)
+            .putString("language", c.language.name)
             .apply()
     }
 
