@@ -70,7 +70,7 @@
     <string name="vib_strong">Силна</string>
     <string name="work_bg">Работа във фонов режим</string>
     <string name="work_bg_desc">Разклащането работи при затворено приложение или заключен екран</string>
-    <string name="when_listen">Кога да слуша</string>
+    <string name="when_listen">Кога да следи</string>
     <string name="always">Винаги</string>
     <string name="only_night">Само през нощта</string>
     <string name="pause_below_fmt">, пауза под %1$d%%</string>
