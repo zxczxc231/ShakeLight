@@ -15,6 +15,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -94,12 +95,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,6 +112,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -124,6 +128,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -176,6 +181,7 @@ fun AppRoot() {
             Box(Modifier.fillMaxSize()) {
                 if (page == 0) MainScreen(onSettings = { page = 1 }) else SettingsScreen(onBack = { page = 0 })
                 ScreenLight()
+                EggOverlay()
             }
         }
         crash?.let { text ->
@@ -192,6 +198,113 @@ fun AppRoot() {
             )
         }
     }
+    }
+}
+
+/**
+ * Easter egg: a stack of cards shown once on first launch. Closing the top card slides it away
+ * and reveals the next one underneath.
+ */
+@Composable
+private fun EggOverlay() {
+    val ctx = LocalContext.current
+    var cards by remember { mutableStateOf<List<EggCard>?>(null) }
+    LaunchedEffect(Unit) { cards = Eggs.pending(ctx) }
+    val list = cards ?: return
+    var index by remember { mutableIntStateOf(0) }
+    if (index >= list.size) return
+
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val next: () -> Unit = {
+        if (!slide.isRunning) {
+            scope.launch {
+                slide.animateTo(1f, tween(260))
+                index++
+                slide.snapTo(0f)
+            }
+        }
+    }
+    BackHandler(enabled = true) { next() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            val cardHeight = maxHeight * 0.5f
+            Box(Modifier.fillMaxWidth().height(cardHeight)) {
+                // Deepest card first so the top card is drawn last.
+                for (k in minOf(list.size - 1, index + 2) downTo index) {
+                    val layer: Modifier = if (k == index) {
+                        Modifier.graphicsLayer {
+                            translationX = -slide.value * size.width * 1.2f
+                            rotationZ = -6f * slide.value
+                            alpha = 1f - slide.value
+                        }
+                    } else {
+                        Modifier.graphicsLayer {
+                            val d = (k - index) - slide.value
+                            translationY = d * 16.dp.toPx()
+                            scaleX = 1f - 0.05f * d
+                            scaleY = 1f - 0.05f * d
+                            alpha = 1f - 0.25f * d
+                        }
+                    }
+                    EggCardView(
+                        card = list[k],
+                        number = k + 1,
+                        total = list.size,
+                        showContent = k == index,
+                        onOk = next,
+                        modifier = Modifier.fillMaxSize().then(layer),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EggCardView(
+    card: EggCard, number: Int, total: Int, showContent: Boolean, onOk: () -> Unit, modifier: Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(cs.surface)
+            .border(1.dp, cs.primary.copy(alpha = 0.6f), shape)
+            .padding(22.dp)
+    ) {
+        if (showContent) {
+            Text("$number / $total", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.align(Alignment.End))
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    card.text,
+                    fontSize = card.sizeSp.sp,
+                    lineHeight = (card.sizeSp * 1.15f).sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = cs.onSurface,
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cs.primary)
+                    .clickable(onClick = onOk)
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("OK", color = cs.onPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+        }
     }
 }
 

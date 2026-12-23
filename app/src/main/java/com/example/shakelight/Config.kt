@@ -98,6 +98,13 @@ object Store {
         return m
     }
 
+    /** Easter eggs are shown once per install; this remembers which ones were shown. */
+    fun eggSeen(key: String): Boolean = ::prefs.isInitialized && prefs.getBoolean("egg_$key", false)
+
+    fun markEggSeen(key: String) {
+        if (::prefs.isInitialized) prefs.edit().putBoolean("egg_$key", true).apply()
+    }
+
     fun update(block: (Config) -> Config) {
         _config.update(block)
         if (::prefs.isInitialized) save(_config.value)
