@@ -68,8 +68,20 @@ object Store {
             theme = enumOf(prefs.getString("theme2", null), d.theme),
             accent = prefs.getInt("accent", d.accent).coerceIn(0, 8),
             customAccent = prefs.getInt("customAccent", d.customAccent),
-            language = enumOf(prefs.getString("language", null), d.language),
+            language = if (prefs.contains("language")) {
+                enumOf(prefs.getString("language", null), d.language)
+            } else {
+                // First launch after install: use the phone's language if the app has it,
+                // otherwise English. Saved right away, so later changes are the user's own.
+                detectLanguage().also { prefs.edit().putString("language", it.name).apply() }
+            },
         )
+    }
+
+    /** The phone's language if it is one of the built-in ones, otherwise English. */
+    private fun detectLanguage(): Language {
+        val code = java.util.Locale.getDefault().language
+        return Language.entries.firstOrNull { it.code == code } ?: Language.EN
     }
 
     /**
