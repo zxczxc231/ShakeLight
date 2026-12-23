@@ -140,6 +140,18 @@ import kotlin.math.sqrt
 private val Green = Color(0xFF3DDC84)
 private val Blue = Color(0xFF64B5F6)
 
+/**
+ * Pop-up windows (dialogs and sheets) get their own copy of the activity context, which has the
+ * phone's language. Wrapping their content in this puts the app's chosen language back.
+ */
+@Composable
+private fun InLanguage(content: @Composable () -> Unit) {
+    val cfg by Store.config.collectAsState()
+    val act = LocalAct.current
+    val lctx = remember(act, cfg.language) { act.localized(cfg.language) }
+    CompositionLocalProvider(LocalContext provides lctx, content = content)
+}
+
 // ===================================================================== root
 
 @Composable
@@ -985,12 +997,16 @@ private fun ColorPickerDialog(initial: Color, onDismiss: () -> Unit, onApply: (I
     }
 
     val current = Color(argb())
+    val sTitle = stringResource(R.string.custom_colour)
+    val sApply = stringResource(R.string.apply)
+    val sCancel = stringResource(R.string.cancel)
+    val sHex = stringResource(R.string.hex)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_colour)) },
-        confirmButton = { TextButton(onClick = { onApply(argb() or 0xFF000000.toInt()) }) { Text(stringResource(R.string.apply)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(sTitle) },
+        confirmButton = { TextButton(onClick = { onApply(argb() or 0xFF000000.toInt()) }) { Text(sApply) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(sCancel) } },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -1065,7 +1081,7 @@ private fun ColorPickerDialog(initial: Color, onDismiss: () -> Unit, onApply: (I
                                 fromRgb((v shr 16) and 255, (v shr 8) and 255, v and 255, 'h')
                             }
                         },
-                        label = { Text(stringResource(R.string.hex)) },
+                        label = { Text(sHex) },
                         prefix = { Text("#") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -1280,6 +1296,7 @@ private fun ForceSheet(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        InLanguage {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()
         ) {
@@ -1344,6 +1361,7 @@ private fun ForceSheet(onDismiss: () -> Unit) {
             }
             Text(stringResource(R.string.drag_hint), color = cs.onSurfaceVariant, fontSize = 13.sp)
         }
+        }
     }
 }
 
@@ -1385,6 +1403,7 @@ private fun ListenSheet(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        InLanguage {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(stringResource(R.string.when_listen), fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -1418,22 +1437,25 @@ private fun ListenSheet(onDismiss: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Text(stringResource(R.string.while_open), color = cs.onSurfaceVariant)
         }
+        }
     }
 }
 
 @Composable
 private fun HelpDialog(onDismiss: () -> Unit) {
+    val gotIt = stringResource(R.string.got_it)
+    val title = stringResource(R.string.help_title)
+    val lines = listOf(
+        stringResource(R.string.help_1), stringResource(R.string.help_2), stringResource(R.string.help_3),
+        stringResource(R.string.help_4), stringResource(R.string.help_5),
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.got_it)) } },
-        title = { Text(stringResource(R.string.help_title)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(gotIt) } },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.help_1))
-                Text(stringResource(R.string.help_2))
-                Text(stringResource(R.string.help_3))
-                Text(stringResource(R.string.help_4))
-                Text(stringResource(R.string.help_5))
+                lines.forEach { Text(it) }
             }
         },
     )
