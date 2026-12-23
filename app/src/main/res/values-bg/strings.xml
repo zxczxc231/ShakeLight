@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="status_off">Разклащането е изключено</string>
-    <string name="status_app_only">Слуша, докато приложението е отворено</string>
-    <string name="status_always">Слуша винаги</string>
+    <string name="status_app_only">Следи, докато приложението е отворено</string>
+    <string name="status_always">Следи винаги</string>
     <string name="status_pocket">В джоба, на пауза</string>
     <string name="status_night">На пауза до вечерта</string>
     <string name="status_battery">На пауза, слаба батерия</string>
@@ -96,8 +96,8 @@
     <string name="custom">Персонално</string>
     <string name="drag_hint">Плъзнете за точна сила</string>
     <string name="on_tag">вкл.</string>
-    <string name="listen_sub">Спестете батерия, като слуша само когато ви трябва светлина.</string>
-    <string name="night_desc">Слушане във фонов режим от 18:00 до 07:00</string>
+    <string name="listen_sub">Спестете батерия, като следи само когато ви трябва светлина.</string>
+    <string name="night_desc">Следене във фонов режим от 18:00 до 07:00</string>
     <string name="low_batt_title">Пауза при слаба батерия</string>
     <string name="low_batt_desc">Спира разклащането във фонов режим под това ниво, докато не заредите</string>
     <string name="while_open">Докато приложението е отворено, разклащането винаги работи.</string>
@@ -108,11 +108,11 @@
     <string name="help_3">Защита в джоба: когато сензорът за близост е покрит (и е тъмно, или светлината е включена), приложението игнорира разклащането и изключва светлината. Това е собствената проверка на приложението, не настройката на Samsung.</string>
     <string name="help_4">Защитата от инциденти игнорира стъпки и падания. Стъпките изискват разрешение за физическа активност: докоснете бутона с ходещия човек на главния екран, за да го дадете.</string>
     <string name="help_5">Докоснете бутона с батерията на главния екран, за да не спира Android приложението във фонов режим.</string>
-    <string name="notif_channel">Слушане</string>
+    <string name="notif_channel">Следене</string>
     <string name="notif_on">Светлината е включена</string>
-    <string name="notif_listening">Слуша за разклащане</string>
+    <string name="notif_listening">Следи за разклащане</string>
     <string name="notif_ready">Готово</string>
-    <string name="notif_stop">Спри слушането</string>
+    <string name="notif_stop">Спри следенето</string>
     <string name="tap_off">Докоснете за изключване</string>
     <string name="toggle_light">Превключи светлината</string>
 </resources>
