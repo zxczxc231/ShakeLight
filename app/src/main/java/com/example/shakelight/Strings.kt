@@ -1,7 +1,9 @@
 package com.example.shakelight
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.util.Locale
@@ -13,11 +15,18 @@ enum class Language(val code: String, val nativeName: String) {
     BG("bg", "Български"),
 }
 
-/** A copy of this context whose resources use the app's chosen language, not the phone's. */
+/**
+ * This context with its resources switched to the app's chosen language, not the phone's.
+ * It is a wrapper around the original, so the activity can still be found underneath it
+ * (the back handler and the permission launchers look for it there).
+ */
 fun Context.localized(language: Language): Context {
     val cfg = Configuration(resources.configuration)
     cfg.setLocale(Locale(language.code))
-    return createConfigurationContext(cfg)
+    val localizedResources: Resources = createConfigurationContext(cfg).resources
+    return object : ContextWrapper(this) {
+        override fun getResources(): Resources = localizedResources
+    }
 }
 
 /**

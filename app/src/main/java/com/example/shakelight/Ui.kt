@@ -11,6 +11,8 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -140,7 +142,13 @@ fun AppRoot() {
     val cfg by Store.config.collectAsState()
     val baseCtx = LocalContext.current
     val lctx = remember(baseCtx, cfg.language) { baseCtx.localized(cfg.language) }
-    CompositionLocalProvider(LocalContext provides lctx, LocalAct provides (baseCtx as ComponentActivity)) {
+    val act = baseCtx as ComponentActivity
+    CompositionLocalProvider(
+        LocalContext provides lctx,
+        LocalAct provides act,
+        LocalOnBackPressedDispatcherOwner provides act,
+        LocalActivityResultRegistryOwner provides act,
+    ) {
     AppTheme(cfg.theme, accentColor(cfg)) {
         val ctx = LocalContext.current
         var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
