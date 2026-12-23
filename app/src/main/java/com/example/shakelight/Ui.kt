@@ -1039,7 +1039,14 @@ private fun ToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = cs.primary, checkedThumbColor = cs.onPrimary),
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = cs.primary,
+                checkedThumbColor = cs.onPrimary,
+                // Off state must stay visible on both themes: light thumb, clear outline.
+                uncheckedThumbColor = cs.onSurfaceVariant,
+                uncheckedTrackColor = cs.surfaceVariant,
+                uncheckedBorderColor = cs.onSurfaceVariant.copy(alpha = 0.7f),
+            ),
         )
     }
 }
